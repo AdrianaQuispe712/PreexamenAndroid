@@ -74,32 +74,47 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// Composable = función que dibuja UI con Jetpack Compose.
+// Esta pantalla se encarga de:
+// - Recibir el carnet
+// - Validarlo
+// - Generar un nuevo carnet
+// - Crear un código QR
+// - Guardarlo en la base de datos
 @Composable
 fun CarnetScreen(carnetDao: CarnetDao) {
-    var carnet by remember { mutableStateOf("") }
-    var nuevoCarnet by remember { mutableStateOf("") }
-    var qrCode by remember { mutableStateOf("") }
-    var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var showSuccess by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf("") }
 
+    // Estados (variables que recuerdan su valor aunque la UI se recalcule)
+    var carnet by remember { mutableStateOf("") }            // Texto escrito por el usuario
+    var nuevoCarnet by remember { mutableStateOf("") }       // Carnet reorganizado (impares + pares)
+    var qrCode by remember { mutableStateOf("") }            // QR convertido a Base64
+    var qrBitmap by remember { mutableStateOf<Bitmap?>(null) } // Imagen del QR
+    var showSuccess by remember { mutableStateOf(false) }    // Muestra mensaje de "Guardado"
+    var errorMessage by remember { mutableStateOf("") }      // Mensajes de error
+
+    // Control del teclado (para cerrarlo cuando ya no se necesita)
     val keyboardController = LocalSoftwareKeyboardController.current
 
+    // Contexto de Android → permite usar Toast y cosas del sistema
     val context = LocalContext.current
 
+    // Fondo principal de toda la pantalla
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Color.White
     ) {
+
+        // Columna principal que contiene todo el contenido de la pantalla
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+
             Spacer(modifier = Modifier.height(32.dp))
 
-            // Título
+            // TÍTULO PRINCIPAL
             Text(
                 text = "CARNET DE IDENTIDAD",
                 fontSize = 18.sp,
@@ -110,7 +125,9 @@ fun CarnetScreen(carnetDao: CarnetDao) {
                     .padding(bottom = 32.dp)
             )
 
-            // CARNET con label y campo
+            // -----------------------------
+            // CAMPO: CARNET (Entrada del usuario)
+            // -----------------------------
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -118,44 +135,53 @@ fun CarnetScreen(carnetDao: CarnetDao) {
                 horizontalArrangement = Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+
+                // Etiqueta a la izquierda
                 Text(
                     text = "CARNET",
                     fontSize = 16.sp,
                     modifier = Modifier.width(140.dp)
                 )
 
+                // Caja de texto donde el usuario escribe el carnet
                 OutlinedTextField(
                     value = carnet,
                     onValueChange = { newValue ->
+
+                        // Conjunto de dígitos primos permitidos
                         val primos = setOf('2', '3', '5', '7')
 
+                        // Si todos los caracteres ingresados son primos
                         if (newValue.all { it in primos }) {
                             carnet = newValue
-                            errorMessage = ""
-                            nuevoCarnet = ""
-                            qrBitmap = null
-                            showSuccess = false
+                            errorMessage = ""     // Limpia error
+                            nuevoCarnet = ""      // Limpia nuevo carnet
+                            qrBitmap = null       // Quita QR si había
+                            showSuccess = false   // Oculta mensaje de éxito
                         } else {
+                            // Si se ingresa un número no permitido, muestra Toast
                             Toast.makeText(
                                 context,
-                                "\u26A0️ ¡El carnet debe contener solo dígitos primos", // ⚠️ emoji de alerta
+                                "\u26A0️ ¡El carnet debe contener solo dígitos primos",
                                 Toast.LENGTH_SHORT
                             ).show()
-
                         }
                     },
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(1f)    // Ocupa todo el espacio disponible
                         .height(56.dp),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         unfocusedBorderColor = Color.Black,
                         focusedBorderColor = Color.Black
-                    ), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    ),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
             }
 
-            // NUEVO CARNET con label y campo
+            // -----------------------------
+            // CAMPO: NUEVO CARNET (solo lectura)
+            // -----------------------------
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -163,31 +189,33 @@ fun CarnetScreen(carnetDao: CarnetDao) {
                 horizontalArrangement = Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+
                 Text(
                     text = "NUEVO CARNET",
                     fontSize = 16.sp,
                     modifier = Modifier.width(140.dp)
                 )
 
+                // Campo donde se muestra el carnet reorganizado (impares + pares)
                 OutlinedTextField(
                     value = nuevoCarnet,
-                    onValueChange = {},
+                    onValueChange = {},   // Sin acción porque es solo lectura
                     modifier = Modifier
                         .weight(1f)
                         .height(56.dp),
                     singleLine = true,
-                    readOnly = true,
+                    readOnly = true,       // No se puede editar
                     colors = OutlinedTextFieldDefaults.colors(
                         unfocusedBorderColor = Color.Black,
                         focusedBorderColor = Color.Black,
                         disabledBorderColor = Color.Black,
                         disabledTextColor = Color.Black
                     ),
-                    enabled = false
+                    enabled = false        // Deshabilitado completamente
                 )
             }
 
-            // Mensaje de error
+            // Si existe error, mostrarlo en texto rojo
             if (errorMessage.isNotEmpty()) {
                 Text(
                     text = errorMessage,
@@ -199,7 +227,9 @@ fun CarnetScreen(carnetDao: CarnetDao) {
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Mostrar QR si existe
+            // -----------------------------
+            // MOSTRAR QR EN PANTALLA
+            // -----------------------------
             qrBitmap?.let { bitmap ->
                 Box(
                     modifier = Modifier .size(280.dp)
@@ -221,61 +251,93 @@ fun CarnetScreen(carnetDao: CarnetDao) {
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Botones
+            // -----------------------------
+            // BOTONES PRINCIPALES
+            // -----------------------------
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
+
+                // -----------------------------
+                // BOTÓN GENERA
+                // -----------------------------
                 Button(
                     onClick = {
+                        // Validar que haya texto
                         if (carnet.isEmpty()) {
                             errorMessage = "Ingrese un carnet"
                             return@Button
                         }
 
+                        // Validar longitud mínima
                         if(carnet.length < 7){
                             errorMessage = "El carnet debe tener al menos 7 dígitos"
                             return@Button
                         }
 
+                        // Validar que todos sean dígitos primos
                         if (!validarDigitosPrimos(carnet)) {
                             errorMessage =
                                 "El carnet debe contener solo dígitos primos (2, 3, 5, 7)"
                             return@Button
                         }
 
-                        // ✔️ Validaciones pasaron → cerrar teclado
+                        // Si todo es correcto → Ocultar teclado
                         keyboardController?.hide()
 
+                        // Limpiar errores
                         errorMessage = ""
+
+                        // Crear el nuevo carnet (impares + pares)
                         nuevoCarnet = generarNuevoCarnet(carnet)
+
+                        // Crear QR
                         qrBitmap = generateQRCode(nuevoCarnet)
+
+                        // Convertir QR a Base64 para guardar en BD
                         qrCode = generateBase64(qrBitmap)
                     },
                     contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier
-                        .weight(1f),
+                    modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFF424242)
                     ),
                     shape = RoundedCornerShape(0.dp)
                 ) {
-                    Text(modifier = Modifier.fillMaxWidth(), text =
-                        "GENERA", fontSize = 11.sp, color = Color.White, textAlign = TextAlign.Center)
+                    Text(
+                        modifier = Modifier.fillMaxWidth(),
+                        text = "GENERA",
+                        fontSize = 11.sp,
+                        color = Color.White,
+                        textAlign = TextAlign.Center
+                    )
                 }
 
                 Spacer(modifier = Modifier.width(4.dp))
 
+                // -----------------------------
+                // BOTÓN ALMACENA (GUARDA EN BD)
+                // -----------------------------
                 Button(
                     onClick = {
+                        // Lanzar corrutina en hilo de base de datos (IO)
                         CoroutineScope(Dispatchers.IO).launch {
+
+                            // Validar que haya datos para guardar
                             if (carnet.isNotEmpty() && nuevoCarnet.isNotEmpty() && qrCode.isNotEmpty()) {
+
+                                // Crear entidad para BD
                                 val newCarnet = CarnetEntity(
                                     carnet = carnet.toIntOrNull() ?: 0,
                                     nuevoCarnet = nuevoCarnet.toIntOrNull() ?: 0,
                                     qr = qrCode
                                 )
+
+                                // Insertar en BD
                                 carnetDao.insert(newCarnet)
+
+                                // Cambiar a hilo principal para actualizar UI
                                 withContext(Dispatchers.Main) {
                                     showSuccess = true
                                 }
@@ -283,20 +345,26 @@ fun CarnetScreen(carnetDao: CarnetDao) {
                         }
                     },
                     contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier
-                        .weight(1f),
+                    modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFF424242)
                     ),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(0.dp)
+                    shape = RoundedCornerShape(0.dp)
                 ) {
-                    Text(modifier = Modifier.fillMaxWidth(), text =
-                        "ALMACENA", fontSize = 11.sp, color = Color.White, textAlign = TextAlign.Center)
+                    Text(
+                        modifier = Modifier.fillMaxWidth(),
+                        text = "ALMACENA",
+                        fontSize = 11.sp,
+                        color = Color.White,
+                        textAlign = TextAlign.Center
+                    )
                 }
 
                 Spacer(modifier = Modifier.width(4.dp))
 
-
+                // -----------------------------
+                // BOTÓN SALIR (LIMPIA TODO)
+                // -----------------------------
                 Button(
                     onClick = {
                         carnet = ""
@@ -307,21 +375,29 @@ fun CarnetScreen(carnetDao: CarnetDao) {
                         errorMessage = ""
                     },
                     contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier
-                        .weight(1f),
+                    modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFF424242)
                     ),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(0.dp)
+                    shape = RoundedCornerShape(0.dp)
                 ) {
-                    Text(modifier = Modifier.fillMaxWidth(), text =
-                        "SALIR", fontSize = 11.sp, color = Color.White, textAlign = TextAlign.Center)
+                    Text(
+                        modifier = Modifier.fillMaxWidth(),
+                        text = "SALIR",
+                        fontSize = 11.sp,
+                        color = Color.White,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
 
-            // Mensaje de éxito
+            // -----------------------------
+            // MENSAJE DE "GUARDADO"
+            // -----------------------------
             if (showSuccess) {
+
                 Spacer(modifier = Modifier.height(16.dp))
+
                 Text(
                     text = "✓ Carnet almacenado exitosamente",
                     color = Color(0xFF4CAF50),
@@ -331,33 +407,38 @@ fun CarnetScreen(carnetDao: CarnetDao) {
         }
     }
 }
-
+// Valida que TODOS los caracteres de `carnet` sean dígitos primos (2,3,5,7)
 fun validarDigitosPrimos(carnet: String): Boolean {
-    val digitosPrimos = setOf('2', '3', '5', '7')
-    return carnet.all { it in digitosPrimos }
+    val digitosPrimos = setOf('2', '3', '5', '7')   // Conjunto de caracteres permitidos
+    return carnet.all { it in digitosPrimos }      // Devuelve true si TODOS están en el conjunto
 }
 
+// Reordena el carnet: primero todos los dígitos impares, luego los pares (manteniendo el orden relativo)
 fun generarNuevoCarnet(carnet: String): String {
-    val impares = StringBuilder()
-    val pares = StringBuilder()
+    val impares = StringBuilder()   // Acumula dígitos impares
+    val pares = StringBuilder()     // Acumula dígitos pares
 
     for (digito in carnet) {
-        val num = digito.toString().toInt()
+        val num = digito.toString().toInt()   // Convierte el carácter a número entero
         if (num % 2 == 0) {
-            pares.append(digito)
+            pares.append(digito)    // Si es par, agregar a `pares`
         } else {
-            impares.append(digito)
+            impares.append(digito)  // Si es impar, agregar a `impares`
         }
     }
 
-    return impares.toString() + pares.toString()
+    return impares.toString() + pares.toString()  // Concatena impares + pares y devuelve la nueva cadena
 }
 
+// Genera un Bitmap que representa un código QR con el texto proporcionado
 fun generateQRCode(text: String): Bitmap {
-    val size = 512
-    val qrCodeWriter = QRCodeWriter()
+    val size = 512                                // Tamaño en pixeles del QR (ancho y alto)
+    val qrCodeWriter = QRCodeWriter()             // Utilidad de ZXing para generar la matriz de QR
     val bitMatrix = qrCodeWriter.encode(text, BarcodeFormat.QR_CODE, size, size)
+    // bitMatrix es una matriz booleana (true = celda negra, false = celda blanca)
+
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565)
+    // Crea un Bitmap vacío con la configuración RGB_565 (16 bits, sin canal alfa)
 
     for (x in 0 until size) {
         for (y in 0 until size) {
@@ -372,12 +453,14 @@ fun generateQRCode(text: String): Bitmap {
     return bitmap
 }
 
+// Convierte un Bitmap a una cadena Base64 (útil para almacenar en texto en BD)
 fun generateBase64(bitmap: Bitmap?): String {
-    if (bitmap == null) return ""
+    if (bitmap == null) return ""                // Si no hay bitmap, devuelve cadena vacía
 
-    val outputStream = ByteArrayOutputStream()
+    val outputStream = ByteArrayOutputStream()    // Stream que guarda bytes en memoria
+    // Comprime el bitmap en formato PNG dentro del outputStream
     bitmap.compress(Bitmap.CompressFormat.PNG, 100, outputStream)
-    val byteArray = outputStream.toByteArray()
+    val byteArray = outputStream.toByteArray()   // Extrae los bytes comprimidos del stream
 
-    return Base64.encodeToString(byteArray, Base64.DEFAULT)
+    return Base64.encodeToString(byteArray, Base64.DEFAULT) // Codifica esos bytes a Base64 y devuelve la cadena
 }
