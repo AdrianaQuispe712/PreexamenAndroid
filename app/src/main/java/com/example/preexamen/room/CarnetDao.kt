@@ -2,10 +2,12 @@ package com.example.preexamen.room
 
 import androidx.room.*
 
+// Data Access Object (DAO)
+// Interfaz que define los métodos para acceder a la BD y para realizar operaciones CRUD
 @Dao
 interface CarnetDao {
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) // Si hay conflictos, reemplaza
     suspend fun insert(carnet: CarnetEntity)
 
     @Update
