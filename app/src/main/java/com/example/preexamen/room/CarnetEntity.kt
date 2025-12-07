@@ -5,9 +5,8 @@ import androidx.room.PrimaryKey
 
 @Entity(tableName = "carnets")
 data class CarnetEntity(
-    @PrimaryKey(autoGenerate = true)
-    val pk: Int = 0,
-    val carnet: Int,
+    @PrimaryKey()
+    val carnet: Int = 0,
     val nuevoCarnet: Int,
     val qr: String
 )

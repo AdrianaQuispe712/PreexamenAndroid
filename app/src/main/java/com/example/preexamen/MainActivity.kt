@@ -1,29 +1,60 @@
 package com.example.preexamen
 
+import android.graphics.Bitmap
 import android.os.Bundle
+import android.util.Base64
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.preexamen.room.CarnetDao
+import com.example.preexamen.room.CarnetEntity
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
-import androidx.compose.ui.graphics.asImageBitmap
-import android.graphics.Bitmap
-import androidx.compose.ui.text.style.TextAlign
-import com.example.preexamen.room.CarnetDao
-import com.example.preexamen.room.CarnetEntity
+import java.io.ByteArrayOutputStream
 
 class MainActivity : ComponentActivity() {
     private lateinit var database: Parcial2
@@ -51,6 +82,10 @@ fun CarnetScreen(carnetDao: CarnetDao) {
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var showSuccess by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
+
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    val context = LocalContext.current
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -91,13 +126,22 @@ fun CarnetScreen(carnetDao: CarnetDao) {
 
                 OutlinedTextField(
                     value = carnet,
-                    onValueChange = {
-                        if (it.all { char -> char.isDigit() }) {
-                            carnet = it
+                    onValueChange = { newValue ->
+                        val primos = setOf('2', '3', '5', '7')
+
+                        if (newValue.all { it in primos }) {
+                            carnet = newValue
                             errorMessage = ""
                             nuevoCarnet = ""
                             qrBitmap = null
                             showSuccess = false
+                        } else {
+                            Toast.makeText(
+                                context,
+                                "\u26A0️ ¡El carnet debe contener solo dígitos primos", // ⚠️ emoji de alerta
+                                Toast.LENGTH_SHORT
+                            ).show()
+
                         }
                     },
                     modifier = Modifier
@@ -107,7 +151,7 @@ fun CarnetScreen(carnetDao: CarnetDao) {
                     colors = OutlinedTextFieldDefaults.colors(
                         unfocusedBorderColor = Color.Black,
                         focusedBorderColor = Color.Black
-                    )
+                    ), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
             }
 
@@ -153,15 +197,12 @@ fun CarnetScreen(carnetDao: CarnetDao) {
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             // Mostrar QR si existe
             qrBitmap?.let { bitmap ->
                 Box(
-                    modifier = Modifier
-                        .size(180.dp)
-                        .border(2.dp, Color.Black)
-                        .padding(8.dp)
+                    modifier = Modifier .size(280.dp)
                 ) {
                     Image(
                         bitmap = bitmap.asImageBitmap(),
@@ -174,7 +215,7 @@ fun CarnetScreen(carnetDao: CarnetDao) {
                     text = "CODIGO QR GENERADO",
                     fontSize = 14.sp,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 24.dp)
+                    modifier = Modifier.padding(bottom = 4.dp)
                 )
             }
 
@@ -192,31 +233,42 @@ fun CarnetScreen(carnetDao: CarnetDao) {
                             return@Button
                         }
 
-                        if (!validarDigitosPrimos(carnet)) {
-                            errorMessage = "El carnet debe contener solo dígitos primos (2, 3, 5, 7)"
+                        if(carnet.length < 7){
+                            errorMessage = "El carnet debe tener al menos 7 dígitos"
                             return@Button
                         }
 
+                        if (!validarDigitosPrimos(carnet)) {
+                            errorMessage =
+                                "El carnet debe contener solo dígitos primos (2, 3, 5, 7)"
+                            return@Button
+                        }
+
+                        // ✔️ Validaciones pasaron → cerrar teclado
+                        keyboardController?.hide()
+
                         errorMessage = ""
                         nuevoCarnet = generarNuevoCarnet(carnet)
-                        qrCode = nuevoCarnet
-                        qrBitmap = generateQRCode(qrCode)
+                        qrBitmap = generateQRCode(nuevoCarnet)
+                        qrCode = generateBase64(qrBitmap)
                     },
+                    contentPadding = PaddingValues(0.dp),
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 4.dp)
-                        .height(45.dp),
+                        .weight(1f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFF424242)
                     ),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(0.dp)
+                    shape = RoundedCornerShape(0.dp)
                 ) {
-                    Text("GENERA", fontSize = 11.sp, color = Color.White)
+                    Text(modifier = Modifier.fillMaxWidth(), text =
+                        "GENERA", fontSize = 11.sp, color = Color.White, textAlign = TextAlign.Center)
                 }
+
+                Spacer(modifier = Modifier.width(4.dp))
 
                 Button(
                     onClick = {
-                        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                        CoroutineScope(Dispatchers.IO).launch {
                             if (carnet.isNotEmpty() && nuevoCarnet.isNotEmpty() && qrCode.isNotEmpty()) {
                                 val newCarnet = CarnetEntity(
                                     carnet = carnet.toIntOrNull() ?: 0,
@@ -230,17 +282,20 @@ fun CarnetScreen(carnetDao: CarnetDao) {
                             }
                         }
                     },
+                    contentPadding = PaddingValues(0.dp),
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 4.dp)
-                        .height(45.dp),
+                        .weight(1f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFF424242)
                     ),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(0.dp)
                 ) {
-                    Text("ALMACENA", fontSize = 11.sp, color = Color.White)
+                    Text(modifier = Modifier.fillMaxWidth(), text =
+                        "ALMACENA", fontSize = 11.sp, color = Color.White, textAlign = TextAlign.Center)
                 }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
 
                 Button(
                     onClick = {
@@ -251,16 +306,16 @@ fun CarnetScreen(carnetDao: CarnetDao) {
                         showSuccess = false
                         errorMessage = ""
                     },
+                    contentPadding = PaddingValues(0.dp),
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 4.dp)
-                        .height(45.dp),
+                        .weight(1f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFF424242)
                     ),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(0.dp)
                 ) {
-                    Text("SALIR", fontSize = 11.sp, color = Color.White)
+                    Text(modifier = Modifier.fillMaxWidth(), text =
+                        "SALIR", fontSize = 11.sp, color = Color.White, textAlign = TextAlign.Center)
                 }
             }
 
@@ -306,9 +361,23 @@ fun generateQRCode(text: String): Bitmap {
 
     for (x in 0 until size) {
         for (y in 0 until size) {
-            bitmap.setPixel(x, y, if (bitMatrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+            bitmap.setPixel(
+                x,
+                y,
+                if (bitMatrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+            )
         }
     }
 
     return bitmap
+}
+
+fun generateBase64(bitmap: Bitmap?): String {
+    if (bitmap == null) return ""
+
+    val outputStream = ByteArrayOutputStream()
+    bitmap.compress(Bitmap.CompressFormat.PNG, 100, outputStream)
+    val byteArray = outputStream.toByteArray()
+
+    return Base64.encodeToString(byteArray, Base64.DEFAULT)
 }

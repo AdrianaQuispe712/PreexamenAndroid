@@ -14,11 +14,8 @@ interface CarnetDao {
     @Delete
     suspend fun delete(carnet: CarnetEntity)
 
-    @Query("SELECT * FROM carnets ORDER BY pk DESC")
+    @Query("SELECT * FROM carnets ORDER BY carnet DESC")
     suspend fun getAllCarnets(): List<CarnetEntity>
-
-    @Query("SELECT * FROM carnets WHERE pk = :id")
-    suspend fun getCarnetById(id: Int): CarnetEntity?
 
     @Query("SELECT * FROM carnets WHERE carnet = :carnetNum")
     suspend fun getCarnetByNumber(carnetNum: Int): CarnetEntity?
